@@ -1,0 +1,68 @@
+name: Build and Release Module
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read module metadata
+        id: meta
+        run: |
+          ID=$(grep '^id=' module.prop | cut -d= -f2 | tr -d '\r')
+          VERSION=$(grep '^version=' module.prop | cut -d= -f2 | tr -d '\r')
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v${VERSION}"
+          fi
+          ZIP_NAME="${ID}-${TAG}.zip"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Package flashable module zip
+        run: |
+          chmod 0755 post-fs-data.sh service.sh META-INF/com/google/android/update-binary
+          zip -r "${{ steps.meta.outputs.zip_name }}" \
+            META-INF \
+            system \
+            customize.sh \
+            module.prop \
+            post-fs-data.sh \
+            service.sh \
+            system.prop
+          sha256sum "${{ steps.meta.outputs.zip_name }}" > "${{ steps.meta.outputs.zip_name }}.sha256"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ZIP_NAME="${{ steps.meta.outputs.zip_name }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          SHA256=$(awk '{print $1}' "${ZIP_NAME}.sha256")
+          cat <<EOF > release_notes.md
+          ## Silence Camera Sounds (Pixel 7a) ${TAG}
+
+          日本版 Pixel 7a（SKU: \`G82U8\` / \`lynx\`）で SKU や FeliCa / おサイフケータイを変更せずにカメラ音・録画音を消音する Magisk / KernelSU / APatch モジュールです。
+
+          - \`system.prop\` / \`post-fs-data.sh\` / \`service.sh\` により \`audio.camerasound.force=false\` を適用（\`init.lynx.rc\` 発火後も \`service.sh\` で再適用）
+          - \`/product/media/audio/ui/\` のカメラ・録画 UI 音声 4 ファイルを無音 OGG に置換
+          - Magisk / KernelSU / APatch 対応
+
+          ### Checksum (SHA-256)
+          \`\`\`text
+          ${SHA256}  ${ZIP_NAME}
+          \`\`\`
+          EOF
+          gh release create "${TAG}" "${ZIP_NAME}" "${ZIP_NAME}.sha256" \
+            --title "${TAG} — Silence Camera Sounds (Pixel 7a)" \
+            --notes-file release_notes.md
