@@ -1,0 +1,6 @@
+id=silence_camera
+name=Silence Camera Sounds (Pixel 7a)
+version=1.2
+versionCode=3
+author=Muse
+description=Disables audio.camerasound.force for Japan Pixel 7a (G82U8) in service.sh (after init.lynx.rc) without touching SKU/FeliCa, and replaces camera/video UI sounds in /product/media/audio/ui with silent files.
